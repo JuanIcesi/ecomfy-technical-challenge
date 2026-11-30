@@ -53,6 +53,54 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
-export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  return apiRequest<HealthResponse>('/health', { signal });
+export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
+  let response: Response;
+
+  try {
+    response = await fetch(`${API_URL}/health`, { signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+    throw new ApiError('Unable to connect to the Ecomfy Connect API.');
+  }
+
+  let payload: unknown;
+
+  try {
+    payload = await response.json();
+  } catch {
+    throw new ApiError('The health endpoint returned an invalid response.', response.status);
+  }
+
+  if (
+    response.status === 200 &&
+    isHealthResponse(payload, 'ok', 'connected')
+  ) {
+    return payload;
+  }
+
+  if (
+    response.status === 503 &&
+    isHealthResponse(payload, 'error', 'disconnected')
+  ) {
+    return payload;
+  }
+
+  throw new ApiError('The health endpoint returned an unexpected response.', response.status);
+}
+
+function isHealthResponse(
+  value: unknown,
+  status: HealthResponse['status'],
+  database: HealthResponse['database'],
+): value is HealthResponse {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'status' in value &&
+    value.status === status &&
+    'database' in value &&
+    value.database === database
+  );
 }

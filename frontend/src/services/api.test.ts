@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from './api';
+import { apiRequest, getHealth } from './api';
 
 describe('apiRequest', () => {
   afterEach(() => {
@@ -48,6 +48,23 @@ describe('apiRequest', () => {
 
     await expect(apiRequest('/agents')).rejects.toMatchObject({
       message: 'Unable to connect to the Ecomfy Connect API.',
+    });
+  });
+
+  it('rejects unexpected health response shapes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ status: 'ok', database: 'disconnected' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+
+    await expect(getHealth()).rejects.toMatchObject({
+      message: 'The health endpoint returned an unexpected response.',
+      status: 200,
     });
   });
 });
