@@ -26,7 +26,10 @@ export async function apiRequest<T>(
         ...options.headers,
       },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
     throw new ApiError('Unable to connect to the Ecomfy Connect API.');
   }
 

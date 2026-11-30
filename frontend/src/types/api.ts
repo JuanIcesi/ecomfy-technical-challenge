@@ -1,5 +1,3 @@
-export type AgentStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
-
 export interface HealthResponse {
   status: 'ok' | 'error';
   database: 'connected' | 'disconnected';
