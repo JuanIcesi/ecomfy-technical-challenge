@@ -1,6 +1,7 @@
-import { Headphones, PhoneCall, RadioTower, Users } from 'lucide-react';
+import { Headphones, PhoneCall, RadioTower } from 'lucide-react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layouts/AppLayout';
+import { AgentsPage } from './pages/AgentsPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
@@ -10,16 +11,7 @@ function App() {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<OverviewPage />} />
-          <Route
-            path="agents"
-            element={
-              <PlaceholderPage
-                title="Agents"
-                description="Manage agent availability, campaigns, and products."
-                icon={Users}
-              />
-            }
-          />
+          <Route path="agents" element={<AgentsPage />} />
           <Route
             path="calls"
             element={
