@@ -1,7 +1,65 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum AgentStatus {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+model Agent {
+  id        String          @id @default(uuid()) @db.Uuid
+  name      String
+  email     String          @unique
+  status    AgentStatus     @default(OFFLINE)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  campaigns AgentCampaign[]
+  products  AgentProduct[]
+}
+
+model Campaign {
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String          @unique
+  description String?
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  agents      AgentCampaign[]
+}
+
+model Product {
+  id          String         @id @default(uuid()) @db.Uuid
+  name        String         @unique
+  description String?
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  agents      AgentProduct[]
+}
+
+model AgentCampaign {
+  agentId    String   @db.Uuid
+  campaignId String   @db.Uuid
+  agent      Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@id([agentId, campaignId])
+  @@index([campaignId])
+}
+
+model AgentProduct {
+  agentId   String  @db.Uuid
+  productId String  @db.Uuid
+  agent     Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([agentId, productId])
+  @@index([productId])
 }
