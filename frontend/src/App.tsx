@@ -1,9 +1,11 @@
-import { Headphones, PhoneCall, RadioTower } from 'lucide-react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layouts/AppLayout';
 import { AgentsPage } from './pages/AgentsPage';
+import { CallDetailsPage } from './pages/CallDetailsPage';
+import { CallsPage } from './pages/CallsPage';
 import { OverviewPage } from './pages/OverviewPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { SimulatorPage } from './pages/SimulatorPage';
+import { WorkspacePage } from './pages/WorkspacePage';
 
 function App() {
   return (
@@ -12,36 +14,10 @@ function App() {
         <Route element={<AppLayout />}>
           <Route index element={<OverviewPage />} />
           <Route path="agents" element={<AgentsPage />} />
-          <Route
-            path="calls"
-            element={
-              <PlaceholderPage
-                title="Calls"
-                description="Monitor incoming calls and assignment outcomes."
-                icon={PhoneCall}
-              />
-            }
-          />
-          <Route
-            path="simulator"
-            element={
-              <PlaceholderPage
-                title="Call Simulator"
-                description="Test call distribution workflows in a controlled environment."
-                icon={RadioTower}
-              />
-            }
-          />
-          <Route
-            path="workspace"
-            element={
-              <PlaceholderPage
-                title="Agent Workspace"
-                description="Handle call notifications and agent responses."
-                icon={Headphones}
-              />
-            }
-          />
+          <Route path="calls" element={<CallsPage />} />
+          <Route path="calls/:id" element={<CallDetailsPage />} />
+          <Route path="simulator" element={<SimulatorPage />} />
+          <Route path="workspace" element={<WorkspacePage />} />
         </Route>
       </Routes>
     </BrowserRouter>

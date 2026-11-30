@@ -24,6 +24,7 @@ import {
   updateAgent,
   updateAgentStatus,
 } from '../services/agents';
+import { createRealtimeSocket } from '../services/realtime';
 import type {
   Agent,
   AgentStatus,
@@ -82,6 +83,22 @@ export function AgentsPage() {
       active = false;
     };
   }, [refreshKey]);
+
+  useEffect(() => {
+    const socket = createRealtimeSocket();
+    socket.on('agent:updated', (updatedAgent) => {
+      setAgents((current) =>
+        current.map((agent) =>
+          agent.id === updatedAgent.id ? updatedAgent : agent,
+        ),
+      );
+    });
+    socket.connect();
+    return () => {
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
+  }, []);
 
   function retryLoadData(): void {
     setLoading(true);
@@ -233,7 +250,7 @@ export function AgentsPage() {
         <>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Agent summary">
             <MetricCard label="Total Agents" value={metrics.total} icon={Users} tone="blue" />
-            <MetricCard label="Available Agents" value={metrics.available} icon={UserCheck} tone="green" />
+            <MetricCard label="Operationally Available" value={metrics.available} detail="Presence shown in table" icon={UserCheck} tone="green" />
             <MetricCard label="Busy Agents" value={metrics.busy} icon={UserRound} tone="amber" />
             <MetricCard label="Offline Agents" value={metrics.offline} icon={UserRoundX} tone="slate" />
           </section>

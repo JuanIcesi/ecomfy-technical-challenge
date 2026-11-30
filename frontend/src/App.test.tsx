@@ -2,6 +2,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { createRealtimeSocket } from './services/realtime';
+import { FakeSocket } from './test/FakeSocket';
+import { metricsFixture } from './test/phase3Fixtures';
+
+vi.mock('./services/realtime');
 
 describe('App navigation', () => {
   afterEach(() => {
@@ -11,13 +16,16 @@ describe('App navigation', () => {
 
   it('navigates between the overview, agents, and future pages', async () => {
     const user = userEvent.setup();
+    vi.mocked(createRealtimeSocket).mockImplementation(() => new FakeSocket() as never);
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((input: string | URL | Request) => {
         const url = String(input);
         const payload = url.endsWith('/health')
           ? { status: 'ok', database: 'connected' }
-          : [];
+          : url.endsWith('/metrics/overview')
+            ? metricsFixture
+            : [];
 
         return Promise.resolve(
           new Response(JSON.stringify(payload), {
@@ -44,6 +52,6 @@ describe('App navigation', () => {
     expect(
       await screen.findByRole('heading', { name: 'Calls', level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Not available in this phase')).toBeInTheDocument();
+    expect(screen.getByText('No calls received yet')).toBeInTheDocument();
   });
 });

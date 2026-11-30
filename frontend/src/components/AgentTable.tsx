@@ -52,12 +52,15 @@ export function AgentTable({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[960px] border-collapse text-left">
+      <table className="w-full min-w-[1180px] border-collapse text-left">
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <th className="px-5 py-3.5">Agent</th>
             <th className="px-5 py-3.5">Email</th>
-            <th className="px-5 py-3.5">Status</th>
+            <th className="px-5 py-3.5">Operational Status</th>
+            <th className="px-5 py-3.5">Presence</th>
+            <th className="px-5 py-3.5">Received Calls</th>
+            <th className="px-5 py-3.5">Accepted Calls</th>
             <th className="px-5 py-3.5">Campaigns</th>
             <th className="px-5 py-3.5">Products</th>
             <th className="px-5 py-3.5 text-right">Actions</th>
@@ -81,6 +84,14 @@ export function AgentTable({
               </td>
               <td className="px-5 py-4 text-sm text-slate-600">{agent.email}</td>
               <td className="px-5 py-4"><StatusBadge status={agent.status} /></td>
+              <td className="px-5 py-4">
+                <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${agent.isConnected ? 'text-emerald-700' : 'text-slate-500'}`}>
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  {agent.isConnected ? 'Connected' : 'Disconnected'}
+                </span>
+              </td>
+              <td className="px-5 py-4 text-sm font-semibold text-slate-700">{agent.receivedCalls}</td>
+              <td className="px-5 py-4 text-sm font-semibold text-slate-700">{agent.acceptedCalls}</td>
               <td className="px-5 py-4 text-sm"><AssociationList values={agent.campaigns} /></td>
               <td className="px-5 py-4 text-sm"><AssociationList values={agent.products} /></td>
               <td className="px-5 py-4">

@@ -26,6 +26,9 @@ export interface Agent {
   status: AgentStatus;
   campaigns: AgentAssociation[];
   products: AgentAssociation[];
+  isConnected: boolean;
+  receivedCalls: number;
+  acceptedCalls: number;
   createdAt: string;
   updatedAt: string;
 }
