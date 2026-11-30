@@ -1,5 +1,5 @@
 import { ChevronDown, CircleAlert, LoaderCircle, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
   Agent,
   AgentStatus,
@@ -26,6 +26,14 @@ interface AgentFormProps {
 }
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const focusableSelector = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
 
 export function AgentForm({
   agent,
@@ -36,6 +44,8 @@ export function AgentForm({
   onClose,
   onSubmit,
 }: AgentFormProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState<AgentFormValues>({
     name: agent?.name ?? '',
     email: agent?.email ?? '',
@@ -48,6 +58,50 @@ export function AgentForm({
   const isEditing = agent !== null;
   const hasNoAssociations =
     values.campaignIds.length === 0 || values.productIds.length === 0;
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement;
+    nameInputRef.current?.focus();
+
+    return () => {
+      if (previouslyFocused instanceof HTMLElement) {
+        previouslyFocused.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') {
+        if (!submitting) {
+          event.preventDefault();
+          onClose();
+        }
+        return;
+      }
+
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+
+      const focusableElements = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector),
+      );
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements.at(-1);
+
+      if (!firstElement || !lastElement) return;
+
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, submitting]);
 
   function toggleSelection(
     field: 'campaignIds' | 'productIds',
@@ -80,6 +134,7 @@ export function AgentForm({
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 px-4 py-6 sm:py-10">
       <div
+        ref={dialogRef}
         className="mx-auto w-full max-w-2xl rounded-2xl bg-white shadow-2xl"
         role="dialog"
         aria-modal="true"
@@ -122,6 +177,7 @@ export function AgentForm({
                   Full Name
                 </label>
                 <input
+                  ref={nameInputRef}
                   id="agent-name"
                   value={values.name}
                   onChange={(event) => {
