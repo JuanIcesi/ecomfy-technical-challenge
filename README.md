@@ -220,6 +220,12 @@ npm run test:concurrency
 
 See [backend/README.md](backend/README.md) for isolation and lifecycle details. Frontend tests use mocked service boundaries and must not be described as end-to-end or concurrency tests.
 
+Latest verified automated results:
+
+- Backend unit tests: **15/15 passed**.
+- PostgreSQL concurrency and lifecycle tests: **18/18 passed**.
+- Frontend tests: **28/28 passed**.
+
 ## How call distribution works
 
 1. The simulator sends a provider-style webhook with an external event ID, external call ID, origin number, campaign, and product.
@@ -297,7 +303,38 @@ The seed associates James Wilson and Jessica Clark with **US East** and **Health
 
 ## Performance validation
 
-Performance and the planned 500-call simulation are intentionally pending. No throughput, latency percentile, or capacity result is claimed without a real isolated backend measurement.
+The backend benchmark was executed locally with one NestJS instance, PostgreSQL 17, 500 connected agents, and one exclusive campaign/product combination per generated call. Competition between several agents for the same call was validated separately and is not represented by this benchmark.
+
+Correctness results:
+
+| Result | Observed value |
+| --- | ---: |
+| Concurrent calls submitted | 500 |
+| Calls processed | 500/500 |
+| Successful HTTP requests | 500 |
+| Failed HTTP requests | 0 |
+| Successful assignments | 500/500 |
+| Socket.IO notifications | 500/500 |
+| Duplicate winners | 0 |
+| Agents with two active calls | 0 |
+
+Timing results:
+
+| Measurement | Observed value |
+| --- | ---: |
+| Throughput | 32.20 requests/second |
+| Average HTTP latency | 9,640.13 ms |
+| HTTP p50 | 10,025.72 ms |
+| HTTP p95 | 14,811.71 ms |
+| HTTP p99 | 15,304.53 ms |
+| Average assignment time | 13,639.88 ms |
+| Assignment p50 | 13,918 ms |
+| Assignment p95 | 16,019 ms |
+| Assignment p99 | 27,526 ms |
+
+HTTP latency measures how long the incoming-call request took to complete. Assignment time measures the call lifecycle from receipt until an agent was assigned, so the two values answer different questions and should not be compared as if they were the same metric.
+
+This local run demonstrates correctness under the tested conditions, not certified production capacity. The high latency under this load is a clear optimization opportunity even though the run produced no failed requests, duplicate winners, or double-active agents.
 
 ## Possible improvements
 
