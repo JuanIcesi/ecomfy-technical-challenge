@@ -1,8 +1,8 @@
 # Ecomfy Connect Backend
 
-NestJS API for the Ecomfy Connect call distribution MVP. This phase contains
-agent, campaign, and product management. Call routing and real-time features are
-intentionally out of scope.
+NestJS API for the Ecomfy Connect call distribution MVP. It includes agent
+management, idempotent incoming calls, transactional routing, recoverable call
+lifecycle processing, Socket.IO presence, and operational metrics.
 
 ## Setup
 
@@ -14,9 +14,13 @@ npm ci
 npm run prisma:generate
 ```
 
-Start PostgreSQL from the repository root before applying migrations:
+For the current local setup, copy the root environment example, change
+`POSTGRES_PORT` to `5433`, and start PostgreSQL from the repository root before
+applying migrations:
 
 ```powershell
+Copy-Item .env.example .env
+# In the root .env file: POSTGRES_PORT=5433
 docker compose up -d
 ```
 
@@ -47,8 +51,9 @@ npm test -- --runInBand
 npm run build
 ```
 
-The tests in this repository are unit tests that use mocked Prisma clients.
-They do not modify or verify a PostgreSQL database.
+The default Jest command runs isolated unit tests with mocked Prisma clients.
+The separate `test:concurrency` command described below runs lifecycle and
+concurrency tests against an explicitly isolated PostgreSQL test database.
 
 ## Demo data
 
@@ -172,6 +177,9 @@ Agent responses flatten the join tables:
   "name": "James Wilson",
   "email": "james@example.com",
   "status": "AVAILABLE",
+  "isConnected": true,
+  "receivedCalls": 4,
+  "acceptedCalls": 1,
   "campaigns": [
     {
       "id": "ef54f7d6-c1dc-446c-a129-577b2385f4e7",
@@ -189,20 +197,133 @@ Agent responses flatten the join tables:
 }
 ```
 
-## Data model and future phases
+## Call distribution API
+
+Create an incoming simulated provider event:
+
+```http
+POST /calls/incoming
+```
+
+```json
+{
+  "externalEventId": "b0d19d0e-46fa-4da5-bcd0-e8a1cdce6890",
+  "externalCallId": "24cb06b4-10c5-4736-aebf-cb8592626c64",
+  "originNumber": "+12025550142",
+  "campaignId": "ef54f7d6-c1dc-446c-a129-577b2385f4e7",
+  "productId": "fc9645d6-83f1-42b1-8444-aec209ff0776"
+}
+```
+
+The first request returns `201`; a repeated event or external call returns
+`200` with `duplicate: true` and the existing call. Database unique constraints,
+not only a preliminary query, protect idempotency.
+
+Available call endpoints:
+
+```text
+GET  /calls
+GET  /calls/:id
+GET  /calls/:id/events
+POST /calls/:id/accept
+POST /calls/:id/reject
+POST /calls/:id/cancel
+POST /calls/:id/end
+GET  /agents/:id/offers
+GET  /agents/:id/active-call
+GET  /metrics/overview
+```
+
+Accept, reject, cancel, and end return HTTP `200`. Expected state conflicts
+return `409` rather than an internal server error.
+
+## Realtime presence
+
+Socket.IO uses the same host and default namespace. A local demonstration client
+selects an agent identity with:
+
+```text
+event: agent:join
+payload: { "agentId": "uuid" }
+ack: { "ok": true }
+```
+
+This selectable identity is only for local demonstration and is not
+authentication. The server emits `call:offered`, `call:updated`,
+`offer:updated`, `agent:updated`, and `metrics:updated`.
+
+An agent can have several browser sessions. Presence becomes disconnected only
+after the last session has been absent for `AGENT_DISCONNECT_GRACE_MS`. Presence
+is in-memory for one backend instance; PostgreSQL remains the source of truth
+for calls, offers, events, and assignments. After reconnecting, clients recover
+state through the REST offer and active-call endpoints.
+
+Operational status and effective availability are different. Effective
+availability requires `AVAILABLE`, an active Socket.IO session, matching
+campaign/product associations, and no active call.
+
+## Concurrency guarantees
+
+Claims lock rows in a consistent order: call first, then agent. Eligibility is
+checked again inside the transaction. Assignment, agent state, accepted offer,
+losing offer cancellation, and events commit together.
+
+PostgreSQL partial unique indexes provide final protection:
+
+- one `ASSIGNED` or `CONNECTED` call per winning agent;
+- one `ACCEPTED` offer per call.
+
+WebSocket notifications are emitted only after the transaction commits.
+
+## Recovery and simulated telephony
+
+`CallsProcessor` periodically queries PostgreSQL for expired ringing calls and
+assigned calls awaiting simulated connection. It does not rely on one timer per
+call, so pending work is recovered after a restart.
+
+`MockTelephonyProvider` implements the small `TelephonyProvider` interface.
+Another provider can implement the same connect, cancel, and end operations
+without changing routing rules.
+
+Relevant configuration:
+
+```env
+CALL_RING_TIMEOUT_MS=30000
+SIMULATED_CONNECTION_DELAY_MS=200
+AGENT_DISCONNECT_GRACE_MS=5000
+```
+
+## Tests
+
+Unit tests:
+
+```powershell
+npm test -- --runInBand
+```
+
+PostgreSQL lifecycle and concurrency tests:
+
+```powershell
+$env:TEST_DATABASE_URL="postgresql://ecomfy:ecomfy_local_password@127.0.0.1:5433/ecomfy_phase2_test?schema=public"
+npm run test:concurrency
+```
+
+The command refuses to run unless the database URL contains `test`. It cleans
+only call-related records in that isolated database and never touches the
+development database.
+
+## Data model
 
 `AgentCampaign` and `AgentProduct` implement explicit many-to-many relations.
 Their compound primary keys prevent duplicate associations. Reverse indexes on
 `campaignId` and `productId` support future eligibility queries that start from
 a campaign or product.
 
-The next phase can relate `Call` to its campaign and product, `CallOffer` to the
-eligible agent and call, and `CallEvent` to the call lifecycle. `WebhookEvent`
-can retain provider input independently. Those tables are not created yet so
-their final constraints can be designed with the routing workflow.
+`Call` belongs to one campaign and product and optionally references its winning
+agent. `CallOffer` persists each eligible agent notification. `CallEvent` stores
+the lifecycle history, and `WebhookEvent` protects provider idempotency.
 
 ## Database verification
 
-The initial migration was generated with Prisma 6.12 and applied successfully
-to PostgreSQL 17. The seed was executed twice against the same database and the
-final counts remained at three campaigns, three products, and six agents.
+Both versioned migrations were applied successfully to PostgreSQL 17. The seed
+remains explicit and is not executed when the backend starts.
