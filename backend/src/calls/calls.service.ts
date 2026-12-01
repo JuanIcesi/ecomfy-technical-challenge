@@ -62,10 +62,11 @@ export class CallsService {
     @Inject(TELEPHONY_PROVIDER)
     private readonly telephony: TelephonyProvider,
   ) {
-    this.ringTimeoutMs = this.config.get<number>('CALL_RING_TIMEOUT_MS', 30000);
-    this.connectionDelayMs = this.config.get<number>(
-      'SIMULATED_CONNECTION_DELAY_MS',
-      200,
+    this.ringTimeoutMs = Number(
+      this.config.get<string | number>('CALL_RING_TIMEOUT_MS', 30000),
+    );
+    this.connectionDelayMs = Number(
+      this.config.get<string | number>('SIMULATED_CONNECTION_DELAY_MS', 200),
     );
   }
 
@@ -186,7 +187,11 @@ export class CallsService {
               agentIds: eligibleAgents.map(({ id }) => id),
             };
           },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+          {
+            isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+            maxWait: 30000,
+            timeout: 30000,
+          },
         );
 
         const incomingResult = {

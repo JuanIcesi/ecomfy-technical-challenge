@@ -167,7 +167,11 @@ export class RoutingService {
 
           return { call: assignedCall } as const;
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+          maxWait: 30000,
+          timeout: 30000,
+        },
       );
 
       if ('notFound' in result) {

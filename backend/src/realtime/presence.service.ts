@@ -32,7 +32,9 @@ export class PresenceService
     private readonly realtime: RealtimeService,
     config: ConfigService,
   ) {
-    this.graceMs = config.get<number>('AGENT_DISCONNECT_GRACE_MS', 5000);
+    this.graceMs = Number(
+      config.get<string | number>('AGENT_DISCONNECT_GRACE_MS', 5000),
+    );
   }
 
   async onApplicationBootstrap(): Promise<void> {
