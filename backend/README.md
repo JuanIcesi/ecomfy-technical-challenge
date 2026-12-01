@@ -268,6 +268,12 @@ Claims lock rows in a consistent order: call first, then agent. Eligibility is
 checked again inside the transaction. Assignment, agent state, accepted offer,
 losing offer cancellation, and events commit together.
 
+Incoming-call transactions use PostgreSQL `READ COMMITTED`. Atomic creation and
+idempotency remain protected by the transaction and unique provider identifiers.
+Claim transactions also use `READ COMMITTED`, but lock the call and agent rows
+before revalidating every assignment condition. Both operations allow up to 30
+seconds to acquire a Prisma transaction during a local traffic burst.
+
 PostgreSQL partial unique indexes provide final protection:
 
 - one `ASSIGNED` or `CONNECTED` call per winning agent;
@@ -311,6 +317,52 @@ npm run test:concurrency
 The command refuses to run unless the database URL contains `test`. It cleans
 only call-related records in that isolated database and never touches the
 development database.
+
+### Local performance simulation
+
+The performance script also refuses to run unless `DATABASE_URL` contains
+`performance_test`. Start a backend connected to that independent database and
+then run:
+
+```powershell
+$env:DATABASE_URL="postgresql://user:password@localhost:5433/ecomfy_performance_test?schema=public"
+$env:PERFORMANCE_API_URL="http://localhost:3002"
+$env:PERFORMANCE_CALL_COUNT="500"
+npm run test:performance
+```
+
+The script creates one active campaign, product, connected agent, and incoming
+call per fixture. This isolates eligibility queries and ensures the run measures
+500 assignable calls rather than mostly `NO_ANSWER` results. It sends all 500
+incoming HTTP requests concurrently, records Socket.IO notifications, claims
+the calls, reads persisted results through Prisma, verifies the two assignment
+invariants, and finally ends active calls.
+
+Recorded local result on PostgreSQL 17, Node.js 22, one NestJS process, and one
+Docker Desktop PostgreSQL container:
+
+| Measurement | Result |
+| --- | ---: |
+| Incoming calls processed | 500 / 500 |
+| Successful assignments | 500 / 500 |
+| Socket.IO offer notifications | 500 / 500 |
+| Failed HTTP requests | 0 |
+| Calls without eligible agents | 0 |
+| Calls with multiple accepted offers | 0 |
+| Agents with multiple active calls | 0 |
+| Incoming throughput | 32.20 requests/s |
+| Incoming HTTP average | 9640.13 ms |
+| Incoming HTTP p50 | 10025.72 ms |
+| Incoming HTTP p95 | 14811.71 ms |
+| Incoming HTTP p99 | 15304.53 ms |
+| Persisted assignment-time average | 13639.88 ms |
+| Persisted assignment-time p50 | 13918 ms |
+| Persisted assignment-time p95 | 16019 ms |
+| Persisted assignment-time p99 | 27526 ms |
+
+HTTP latency measures the complete `POST /calls/incoming` request. Assignment
+time is a different persisted measurement: `assignedAt - receivedAt`. These
+results describe a local stress run, not a production capacity guarantee.
 
 ## Data model
 
