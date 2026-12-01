@@ -22,6 +22,9 @@ export interface AgentResponse {
   name: string;
   email: string;
   status: AgentStatus;
+  isConnected: boolean;
+  receivedCalls: number;
+  acceptedCalls: number;
   campaigns: Array<{ id: string; name: string }>;
   products: Array<{ id: string; name: string }>;
   createdAt: Date;

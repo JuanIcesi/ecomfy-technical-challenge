@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AgentStatus, Prisma } from '@prisma/client';
+import { AgentStatus, CallOfferStatus, CallStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAgentDto } from './dto/create-agent.dto';
 import { UpdateAgentDto } from './dto/update-agent.dto';
@@ -19,12 +19,35 @@ export class AgentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll(): Promise<AgentResponse[]> {
-    const agents = await this.prisma.agent.findMany({
-      include: agentRelations,
-      orderBy: { createdAt: 'asc' },
-    });
+    const [agents, receivedCounts, acceptedCounts] = await Promise.all([
+      this.prisma.agent.findMany({
+        include: agentRelations,
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.callOffer.groupBy({
+        by: ['agentId'],
+        _count: { _all: true },
+      }),
+      this.prisma.callOffer.groupBy({
+        by: ['agentId'],
+        where: { status: CallOfferStatus.ACCEPTED },
+        _count: { _all: true },
+      }),
+    ]);
+    const receivedByAgent = new Map(
+      receivedCounts.map((count) => [count.agentId, count._count._all]),
+    );
+    const acceptedByAgent = new Map(
+      acceptedCounts.map((count) => [count.agentId, count._count._all]),
+    );
 
-    return agents.map((agent) => this.toResponse(agent));
+    return agents.map((agent) =>
+      this.toResponse(
+        agent,
+        receivedByAgent.get(agent.id) ?? 0,
+        acceptedByAgent.get(agent.id) ?? 0,
+      ),
+    );
   }
 
   async findOne(id: string): Promise<AgentResponse> {
@@ -37,7 +60,8 @@ export class AgentsService {
       throw new NotFoundException('Agent not found');
     }
 
-    return this.toResponse(agent);
+    const counts = await this.getOfferCounts(id);
+    return this.toResponse(agent, counts.receivedCalls, counts.acceptedCalls);
   }
 
   async create(dto: CreateAgentDto): Promise<AgentResponse> {
@@ -81,6 +105,25 @@ export class AgentsService {
 
     try {
       const agent = await this.prisma.$transaction(async (transaction) => {
+        await transaction.$queryRaw(
+          Prisma.sql`SELECT id FROM "Agent" WHERE id = ${id}::uuid FOR UPDATE`,
+        );
+        if (
+          dto.campaignIds !== undefined ||
+          dto.productIds !== undefined
+        ) {
+          const activeCall = await transaction.call.count({
+            where: {
+              winnerAgentId: id,
+              status: { in: [CallStatus.ASSIGNED, CallStatus.CONNECTED] },
+            },
+          });
+          if (activeCall > 0) {
+            throw new ConflictException(
+              'Agent associations cannot change during an active call',
+            );
+          }
+        }
         await transaction.agent.update({
           where: { id },
           data: {
@@ -123,22 +166,46 @@ export class AgentsService {
         });
       });
 
-      return this.toResponse(agent);
+      const counts = await this.getOfferCounts(id);
+      return this.toResponse(agent, counts.receivedCalls, counts.acceptedCalls);
     } catch (error) {
       this.handleWriteError(error);
     }
   }
 
   async updateStatus(id: string, status: AgentStatus): Promise<AgentResponse> {
-    await this.ensureAgentExists(id);
-
-    const agent = await this.prisma.agent.update({
-      where: { id },
-      data: { status },
-      include: agentRelations,
+    const agent = await this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw(
+        Prisma.sql`SELECT id FROM "Agent" WHERE id = ${id}::uuid FOR UPDATE`,
+      );
+      const existing = await transaction.agent.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!existing) {
+        throw new NotFoundException('Agent not found');
+      }
+      if (status === AgentStatus.AVAILABLE) {
+        const activeCall = await transaction.call.count({
+          where: {
+            winnerAgentId: id,
+            status: { in: [CallStatus.ASSIGNED, CallStatus.CONNECTED] },
+          },
+        });
+        if (activeCall > 0) {
+          throw new ConflictException(
+            'Agent with an active call cannot become available',
+          );
+        }
+      }
+      return transaction.agent.update({
+        where: { id },
+        data: { status },
+        include: agentRelations,
+      });
     });
-
-    return this.toResponse(agent);
+    const counts = await this.getOfferCounts(id);
+    return this.toResponse(agent, counts.receivedCalls, counts.acceptedCalls);
   }
 
   private async ensureAgentExists(id: string): Promise<void> {
@@ -208,12 +275,32 @@ export class AgentsService {
     throw error;
   }
 
-  private toResponse(agent: AgentWithRelations): AgentResponse {
+  private async getOfferCounts(agentId: string): Promise<{
+    receivedCalls: number;
+    acceptedCalls: number;
+  }> {
+    const [receivedCalls, acceptedCalls] = await Promise.all([
+      this.prisma.callOffer.count({ where: { agentId } }),
+      this.prisma.callOffer.count({
+        where: { agentId, status: CallOfferStatus.ACCEPTED },
+      }),
+    ]);
+    return { receivedCalls, acceptedCalls };
+  }
+
+  private toResponse(
+    agent: AgentWithRelations,
+    receivedCalls = 0,
+    acceptedCalls = 0,
+  ): AgentResponse {
     return {
       id: agent.id,
       name: agent.name,
       email: agent.email,
       status: agent.status,
+      isConnected: agent.isConnected,
+      receivedCalls,
+      acceptedCalls,
       campaigns: agent.campaigns.map(({ campaign }) => ({
         id: campaign.id,
         name: campaign.name,
