@@ -7,7 +7,7 @@ if (!testDatabaseUrl || !testDatabaseUrl.toLowerCase().includes('test')) {
 }
 
 process.env.DATABASE_URL = testDatabaseUrl;
-process.env.CALL_RING_TIMEOUT_MS = '1000';
+process.env.CALL_RING_TIMEOUT_MS = '5000';
 process.env.SIMULATED_CONNECTION_DELAY_MS = '50';
 process.env.AGENT_DISCONNECT_GRACE_MS = '100';
 process.env.DISABLE_CALL_PROCESSOR = 'true';

@@ -18,7 +18,12 @@ interface HttpResult<T> {
 
 interface IncomingResponse {
   duplicate: boolean;
-  call: { id: string; status: CallStatus; offerCount: number };
+  call: {
+    id: string;
+    status: CallStatus;
+    offerCount: number;
+    expiresAt: string | null;
+  };
 }
 
 describe('Call routing concurrency (PostgreSQL)', () => {
@@ -66,11 +71,15 @@ describe('Call routing concurrency (PostgreSQL)', () => {
     });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    const hadSockets = sockets.length > 0;
     for (const socket of sockets) {
       socket.disconnect();
     }
     sockets = [];
+    if (hadSockets) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
   });
 
   afterAll(async () => {
@@ -149,6 +158,83 @@ describe('Call routing concurrency (PostgreSQL)', () => {
       orderBy: { agentId: 'asc' },
     });
     expect(offers.map(({ agentId }) => agentId)).toEqual(expected);
+  });
+
+  it('distributes to Socket.IO agents when timeout configuration is a string', async () => {
+    await prisma.agent.updateMany({
+      data: { status: AgentStatus.OFFLINE, isConnected: false },
+    });
+    const agents = await prisma.agent.findMany({
+      where: {
+        campaigns: { some: { campaignId } },
+        products: { some: { productId } },
+      },
+      take: 2,
+      orderBy: { id: 'asc' },
+    });
+    expect(agents).toHaveLength(2);
+
+    const agentSockets = await Promise.all(
+      agents.map(({ id }) => joinAgent(id)),
+    );
+    await Promise.all(
+      agents.map(({ id }) =>
+        request(`/agents/${id}/status`, 'PATCH', {
+          status: AgentStatus.AVAILABLE,
+        }),
+      ),
+    );
+    const notifications = agentSockets.map(
+      (socket) =>
+        new Promise<{ callId: string }>((resolve) => {
+          socket.once('call:offered', resolve);
+        }),
+    );
+
+    const response = await incoming();
+    const offered = await Promise.all(notifications);
+    expect(response.status).toBe(201);
+    expect(response.body.call.offerCount).toBe(2);
+    expect(offered.map(({ callId }) => callId)).toEqual([
+      response.body.call.id,
+      response.body.call.id,
+    ]);
+    expect(Date.parse(response.body.call.expiresAt ?? '')).toBeGreaterThan(
+      Date.now(),
+    );
+
+    const claims = await Promise.all(
+      agents.map(({ id }) =>
+        request<{ winnerAgent: { id: string } | null }>(
+          `/calls/${response.body.call.id}/accept`,
+          'POST',
+          { agentId: id },
+        ),
+      ),
+    );
+    expect(claims.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const winnerId = claims.find(({ status }) => status === 200)?.body
+      .winnerAgent?.id;
+    expect(winnerId).toBeDefined();
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await callsService.processPendingConnections();
+    const ended = await request<{ status: CallStatus }>(
+      `/calls/${response.body.call.id}/end`,
+      'POST',
+      { agentId: winnerId },
+    );
+    expect(ended.status).toBe(200);
+    expect(ended.body.status).toBe(CallStatus.COMPLETED);
+
+    const offers = await prisma.callOffer.findMany({
+      where: { callId: response.body.call.id },
+      orderBy: { status: 'asc' },
+    });
+    expect(offers.map(({ status }) => status).sort()).toEqual([
+      CallOfferStatus.ACCEPTED,
+      CallOfferStatus.CANCELED,
+    ]);
   });
 
   it('finishes immediately when no agent is eligible', async () => {

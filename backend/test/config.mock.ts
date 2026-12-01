@@ -7,9 +7,6 @@ export class ConfigService {
     if (value === undefined) {
       return defaultValue;
     }
-    if (typeof defaultValue === 'number') {
-      return Number(value) as T;
-    }
     return value as T;
   }
 }
