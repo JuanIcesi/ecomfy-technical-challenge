@@ -81,7 +81,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         <div className="border-t border-slate-800 px-6 py-5 text-xs leading-5 text-slate-500">
           Real-time call distribution
           <br />
-          Phase 2
+          Phase 3
         </div>
       </aside>
     </>

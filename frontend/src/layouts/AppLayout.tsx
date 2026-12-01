@@ -9,9 +9,9 @@ export function AppLayout() {
   const health = useHealth();
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-950">
       <Sidebar open={navigationOpen} onClose={() => setNavigationOpen(false)} />
-      <div className="lg:pl-72">
+      <div className="min-w-0 lg:pl-72">
         <Header
           systemStatus={health.status}
           onOpenNavigation={() => setNavigationOpen(true)}

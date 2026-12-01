@@ -43,11 +43,15 @@ export function SystemStatus({ status, compact = false }: SystemStatusProps) {
 
   return (
     <div
-      className={`inline-flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ring-1 ring-inset ${config.className}`}
+      className={`inline-flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm ring-1 ring-inset ${config.className}`}
       role="status"
+      aria-label={compact ? config.label : undefined}
+      title={compact ? config.label : undefined}
     >
       <Icon className={`h-4 w-4 shrink-0 ${config.iconClassName}`} />
-      <span className="font-semibold">{config.label}</span>
+      <span className={compact ? 'sr-only font-semibold sm:not-sr-only' : 'font-semibold'}>
+        {config.label}
+      </span>
       {!compact && (
         <span className="hidden text-xs opacity-80 xl:inline">{config.detail}</span>
       )}

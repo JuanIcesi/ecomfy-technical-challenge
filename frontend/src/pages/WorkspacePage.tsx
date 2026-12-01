@@ -300,7 +300,7 @@ export function WorkspacePage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <label htmlFor="workspace-agent" className="text-sm font-semibold text-slate-700">Agent session</label>
         <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <select
               id="workspace-agent"
               value={selectedAgentId}
@@ -308,7 +308,7 @@ export function WorkspacePage() {
                 const value = event.target.value;
                 setSearchParams(value ? { agentId: value } : {});
               }}
-              className="w-full appearance-none rounded-lg border border-slate-300 bg-white py-2.5 pl-3.5 pr-10 text-sm shadow-sm"
+              className="w-full min-w-0 max-w-full appearance-none rounded-lg border border-slate-300 bg-white py-2.5 pl-3.5 pr-10 text-sm shadow-sm"
             >
               <option value="">Select an agent</option>
               {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.email}</option>)}
