@@ -22,6 +22,7 @@ function buildAgent(
     name: 'James Wilson',
     email: 'james.wilson@example.com',
     status: AgentStatus.OFFLINE,
+    isConnected: false,
     createdAt,
     updatedAt,
     campaigns: [
@@ -79,6 +80,13 @@ function createPrismaMock() {
       deleteMany: jest.fn(),
       createMany: jest.fn(),
     },
+    callOffer: {
+      count: jest.fn().mockResolvedValue(0),
+      groupBy: jest.fn(),
+    },
+    call: {
+      count: jest.fn(),
+    },
     $transaction: jest.fn(),
   };
 }
@@ -109,6 +117,9 @@ describe('AgentsService', () => {
       name: 'James Wilson',
       email: 'james.wilson@example.com',
       status: AgentStatus.OFFLINE,
+      isConnected: false,
+      receivedCalls: 0,
+      acceptedCalls: 0,
       campaigns: [{ id: campaignId, name: 'US East' }],
       products: [{ id: productId, name: 'Health Insurance' }],
       createdAt,
@@ -174,9 +185,19 @@ describe('AgentsService', () => {
 
   it('updates an agent status', async () => {
     const prisma = createPrismaMock();
-    prisma.agent.findUnique.mockResolvedValue({ id: agentId });
-    prisma.agent.update.mockResolvedValue(
-      buildAgent({ status: AgentStatus.AVAILABLE }),
+    const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: agentId }]),
+      agent: {
+        findUnique: jest.fn().mockResolvedValue({ id: agentId }),
+        update: jest
+          .fn()
+          .mockResolvedValue(buildAgent({ status: AgentStatus.AVAILABLE })),
+      },
+      call: { count: jest.fn().mockResolvedValue(0) },
+    };
+    prisma.$transaction.mockImplementation(
+      async (callback: (client: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
     );
     const service = new AgentsService(prisma as unknown as PrismaService);
 
@@ -185,7 +206,7 @@ describe('AgentsService', () => {
       AgentStatus.AVAILABLE,
     );
 
-    expect(prisma.agent.update).toHaveBeenCalledWith(
+    expect(transaction.agent.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: agentId },
         data: { status: AgentStatus.AVAILABLE },
@@ -201,6 +222,8 @@ describe('AgentsService', () => {
     prisma.product.count.mockResolvedValue(1);
 
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: agentId }]),
+      call: { count: jest.fn().mockResolvedValue(0) },
       agent: {
         update: jest.fn().mockResolvedValue({ id: agentId }),
         findUniqueOrThrow: jest.fn().mockResolvedValue(buildAgent()),
@@ -244,6 +267,8 @@ describe('AgentsService', () => {
     prisma.agent.findUnique.mockResolvedValue({ id: agentId });
 
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: agentId }]),
+      call: { count: jest.fn().mockResolvedValue(0) },
       agent: {
         update: jest.fn().mockResolvedValue({ id: agentId }),
         findUniqueOrThrow: jest.fn().mockResolvedValue(
