@@ -13,15 +13,57 @@ enum AgentStatus {
   OFFLINE
 }
 
+enum CallStatus {
+  RECEIVED
+  RINGING
+  ASSIGNED
+  CONNECTED
+  COMPLETED
+  NO_ANSWER
+  CANCELED
+  FAILED
+}
+
+enum CallOfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELED
+  EXPIRED
+}
+
+enum CallEventType {
+  CALL_RECEIVED
+  AGENTS_MATCHED
+  CALL_DISTRIBUTED
+  CALL_ASSIGNED
+  CALL_REJECTED
+  OFFER_CANCELED
+  CLAIM_REJECTED
+  CALL_CONNECTED
+  CALL_COMPLETED
+  CALL_EXPIRED
+  CALL_CANCELED
+  NO_ELIGIBLE_AGENTS
+  AGENT_DISCONNECTED
+  CALL_FAILED
+}
+
 model Agent {
-  id        String          @id @default(uuid()) @db.Uuid
-  name      String
-  email     String          @unique
-  status    AgentStatus     @default(OFFLINE)
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
-  campaigns AgentCampaign[]
-  products  AgentProduct[]
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String
+  email       String          @unique
+  status      AgentStatus     @default(OFFLINE)
+  isConnected Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  campaigns   AgentCampaign[]
+  products    AgentProduct[]
+  callOffers  CallOffer[]
+  wonCalls    Call[]          @relation("CallWinner")
+  callEvents  CallEvent[]
+
+  @@index([status, isConnected])
 }
 
 model Campaign {
@@ -32,6 +74,7 @@ model Campaign {
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   agents      AgentCampaign[]
+  calls       Call[]
 }
 
 model Product {
@@ -42,6 +85,7 @@ model Product {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   agents      AgentProduct[]
+  calls       Call[]
 }
 
 model AgentCampaign {
@@ -62,4 +106,73 @@ model AgentProduct {
 
   @@id([agentId, productId])
   @@index([productId])
+}
+
+model Call {
+  id             String         @id @default(uuid()) @db.Uuid
+  provider       String
+  externalCallId String
+  originNumber   String
+  campaignId     String         @db.Uuid
+  productId      String         @db.Uuid
+  status         CallStatus     @default(RECEIVED)
+  winnerAgentId  String?        @db.Uuid
+  receivedAt     DateTime       @default(now())
+  ringingAt      DateTime?
+  expiresAt      DateTime?
+  assignedAt     DateTime?
+  connectedAt    DateTime?
+  endedAt        DateTime?
+  failureReason  String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  campaign       Campaign       @relation(fields: [campaignId], references: [id])
+  product        Product        @relation(fields: [productId], references: [id])
+  winnerAgent    Agent?         @relation("CallWinner", fields: [winnerAgentId], references: [id])
+  offers         CallOffer[]
+  events         CallEvent[]
+  webhookEvents  WebhookEvent[]
+
+  @@unique([provider, externalCallId])
+  @@index([status, expiresAt])
+  @@index([receivedAt(sort: Desc)])
+}
+
+model CallOffer {
+  id          String          @id @default(uuid()) @db.Uuid
+  callId      String          @db.Uuid
+  agentId     String          @db.Uuid
+  status      CallOfferStatus @default(PENDING)
+  offeredAt   DateTime        @default(now())
+  respondedAt DateTime?
+  call        Call            @relation(fields: [callId], references: [id], onDelete: Cascade)
+  agent       Agent           @relation(fields: [agentId], references: [id])
+
+  @@unique([callId, agentId])
+  @@index([agentId, status])
+}
+
+model CallEvent {
+  id        String        @id @default(uuid()) @db.Uuid
+  callId    String        @db.Uuid
+  agentId   String?       @db.Uuid
+  type      CallEventType
+  metadata  Json?
+  createdAt DateTime      @default(now())
+  call      Call          @relation(fields: [callId], references: [id], onDelete: Cascade)
+  agent     Agent?        @relation(fields: [agentId], references: [id])
+
+  @@index([callId, createdAt])
+}
+
+model WebhookEvent {
+  id              String   @id @default(uuid()) @db.Uuid
+  provider        String
+  externalEventId String
+  callId          String   @db.Uuid
+  createdAt       DateTime @default(now())
+  call            Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, externalEventId])
+  @@index([callId])
 }
